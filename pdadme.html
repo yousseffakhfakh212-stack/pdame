@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant Dadou - Système Smart QR & Cloud</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;900&family=Tajawal:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <!-- ربط قاعدة بيانات Firebase للعمل المباشر بين الأجهزة -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        :root {
+            --gold-primary: #C5A059;
+            --gold-dark: #8B6B23;
+            --gold-bg: #FAF6EE;
+            --dark-header: #2C1A0E;
+            --price-red: #B91C1C;
+        }
+
+        * { box-sizing: border-box; font-family: 'Poppins', 'Tajawal', sans-serif; margin: 0; padding: 0; }
+        body { background-color: var(--gold-bg); color: #1F2937; padding-bottom: 70px; }
+
+        #loginScreen {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--dark-header); display: flex; justify-content: center; align-items: center; z-index: 9999;
+            padding: 20px;
+        }
+        .login-box {
+            background: white; padding: 30px; border-radius: 20px; text-align: center; max-width: 380px; width: 100%;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 3px solid var(--gold-primary);
+        }
+        .login-box h2 { color: var(--dark-header); margin-bottom: 20px; font-weight: 900; }
+        .login-input { width: 100%; padding: 12px; font-size: 20px; text-align: center; margin-bottom: 15px; border: 2px solid #ccc; border-radius: 10px; font-family: 'Poppins', sans-serif; }
+        .login-btn { background: var(--gold-primary); color: white; border: none; padding: 12px; width: 100%; border-radius: 10px; font-weight: 900; font-size: 16px; cursor: pointer; }
+
+        .header {
+            background-color: var(--dark-header); color: var(--gold-primary);
+            padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 3px solid var(--gold-primary); position: sticky; top: 0; z-index: 100;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .brand-title { font-size: 20px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: #FAF6EE; }
+        .header-actions { display: flex; gap: 10px; align-items: center; }
+        .table-badge { background-color: var(--gold-primary); color: var(--dark-header); padding: 6px 14px; border-radius: 20px; font-weight: 900; font-size: 14px; }
+        .logout-btn { background: #DC2626; color: white; border: none; padding: 6px 12px; border-radius: 15px; font-weight: 700; cursor: pointer; font-size: 12px; }
+
+        .container { max-width: 800px; margin: 0 auto; padding: 15px; }
+        .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; }
+        
+        .food-card {
+            background-color: #FFFFFF; border-radius: 14px; padding: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.06); display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; border: 1px solid #E5E7EB; text-align: center;
+        }
+        .food-img { width: 100%; height: 125px; object-fit: cover; border-radius: 8px; margin-bottom: 10px; background: #FAF6EE; }
+        .food-name { font-size: 15px; font-weight: 900; margin-bottom: 4px; color: var(--dark-header); }
+        .card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
+        .food-price { font-size: 15px; font-weight: 900; color: var(--price-red); }
+        .add-btn { background-color: var(--gold-primary); color: #FFFFFF; border: none; padding: 6px 12px; border-radius: 15px; font-size: 12px; font-weight: 900; cursor: pointer; }
+
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.65);
+            display: none; justify-content: center; align-items: flex-end; z-index: 1000;
+        }
+        .modal-content { background: white; width: 100%; max-width: 500px; border-radius: 20px 20px 0 0; padding: 20px; max-height: 90vh; overflow-y: auto; }
+        .food-preview-box img { width: 100%; height: 160px; object-fit: cover; border-radius: 10px; margin-bottom: 12px; }
+
+        .qty-picker { display: flex; align-items: center; gap: 15px; justify-content: center; margin: 15px 0; }
+        .qty-btn { width: 38px; height: 36px; border-radius: 50%; border: none; background: var(--gold-primary); color: white; font-size: 20px; font-weight: 900; cursor: pointer; }
+        .ing-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed #eee; font-size: 14px; }
+        .disabled-ing { color: #EF4444; text-decoration: line-through; opacity: 0.7; }
+
+        .cart-bar {
+            position: fixed; bottom: 15px; left: 15px; right: 15px; max-width: 770px; margin: 0 auto;
+            background-color: var(--dark-header); color: #FFFFFF; padding: 14px 20px; border-radius: 30px;
+            display: flex; justify-content: space-between; align-items: center; box-shadow: 0 8px 25px rgba(44, 26, 14, 0.4); cursor: pointer; z-index: 500;
+            border: 1px solid var(--gold-primary);
+        }
+        .back-btn { background: #E5E7EB; color: #1F2937; border: none; padding: 10px 20px; border-radius: 10px; font-weight: 900; cursor: pointer; margin-bottom: 15px; display: inline-flex; align-items: center; gap: 5px; }
+
+        .admin-dashboard, .chef-dashboard { padding: 20px; max-width: 900px; margin: 0 auto; }
+        .dashboard-card { background: white; padding: 15px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-left: 5px solid var(--gold-primary); }
+        .admin-section-title { font-size: 18px; font-weight: 900; color: var(--dark-header); margin: 20px 0 10px 0; border-bottom: 2px solid var(--gold-primary); padding-bottom: 5px; }
+
+        @media print {
+            body * { visibility: hidden; }
+            #printableTicket, #printableTicket * { visibility: visible; }
+            #printableTicket { position: absolute; left: 0; top: 0; width: 100%; padding: 10px; background: white; font-family: monospace; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loginScreen">
+        <div class="login-box" id="pinBox">
+            <h2>RESTAURANT DADOU</h2>
+            <p style="margin-bottom: 15px; font-size: 13px; color: #666;">الرجاء إدخال الكود</p>
+            <input type="password" id="pinInput" class="login-input" placeholder="----" maxlength="4" style="letter-spacing: 5px;" onkeypress="handlePinKey(event)">
+            <button class="login-btn" onclick="checkPin()">دخول ➔</button>
+        </div>
+
+        <div class="login-box" id="tableBox" style="display:none;">
+            <h2 id="tablePromptTitle">RESTAURANT DADOU</h2>
+            <p style="margin-bottom: 15px; font-size: 13px; color: #666;">الرجاء إدخال رقم الطاولة:</p>
+            <input type="number" id="tableInput" class="login-input" placeholder="رقم الطاولة" min="1" onkeypress="handleTableKey(event)">
+            <button class="login-btn" onclick="confirmTable()">موافق، ابدأ الطلب ➔</button>
+            <button class="login-btn" style="background: #E5E7EB; color: #333; margin-top: 10px;" onclick="backToPin()">رجوع</button>
+        </div>
+    </div>
+
+    <div class="header" id="mainHeader" style="display:none;">
+        <div class="brand-title" id="screenTitle">DADOU</div>
+        <div class="header-actions">
+            <div class="table-badge" id="tableBadge">TABLE</div>
+            <button class="logout-btn" onclick="location.reload()">خروج 🚪</button>
+        </div>
+    </div>
+
+    <div id="appContainer"></div>
+
+    <div class="cart-bar" id="cartBar" style="display:none;" onclick="showCartModal()">
+        <div>
+            <span style="font-weight: 900;" id="cartCount">0 Articles</span> | 
+            <span id="cartTotal" style="color:var(--gold-primary); font-weight:900;">0.000 DT</span>
+        </div>
+        <button style="background:var(--gold-primary); color:#FFFFFF; border:none; padding:8px 16px; border-radius:20px; font-weight:900; cursor:pointer;">Voir Panier 🛒</button>
+    </div>
+
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-content" id="modalBody"></div>
+    </div>
+
+    <div id="printableTicket" style="display:none;"></div>
+
+    <script>
+        const firebaseConfig = {
+          apiKey: "AIzaSyC6H7k14q1QPSLQfJExCm98H_1fQNGbhE0",
+          authDomain: "restaurant-dadou.firebaseapp.com",
+          databaseURL: "https://restaurant-dadou-default-rtdb.europe-west1.firebasedatabase.app",
+          projectId: "restaurant-dadou",
+          storageBucket: "restaurant-dadou.firebasestorage.app",
+          messagingSenderId: "519800335515",
+          appId: "1:519800335515:web:23d1c462045f499653aa3e"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        const categoriesData = [
+            { id: 'pizza', name: 'Pizzas (بيتزا)', img: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400' },
+            { id: 'sandwich', name: 'Sandwichs (ساندويتشات)', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400' },
+            { id: 'makloub', name: 'Makloubs (مقلوب)', img: 'https://upload.wikimedia.org/wikipedia/commons/d/d6/Makloub.jpg' },
+            { id: 'souffle', name: 'Soufflés (سوفلي)', img: 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=400' },
+            { id: 'plat', name: 'Plats (أطباق)', img: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=400' },
+            { id: 'ojja', name: 'Ojja & Salades (عجة)', img: 'https://upload.wikimedia.org/wikipedia/commons/c/c5/Ojja_merguez_photo1_%D8%B9%D8%AC%D8%A9_%D9%85%D8%B1%D9%82%D8%A7%D8%B2.jpg' },
+            { id: 'boisson', name: 'Boissons (مشروبات)', img: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=400' }
+        ];
+
+        let menuItems = [
+            { id: 1, name: 'Sandwich Escalope', category: 'sandwich', price: 6.500, mainIngredient: 'Escalope', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400', ingredients: ['Escalope', 'Frites', 'Salade Méchouia', 'Harissa', 'Tomate'] },
+            { id: 2, name: 'Sandwich Kebab', category: 'sandwich', price: 8.500, mainIngredient: 'Kebab', img: 'https://images.unsplash.com/photo-1625813506062-0aeb1d7a094b?w=400', ingredients: ['Kebab', 'Salade', 'Frites', 'Tomate', 'Oignon'] },
+            { id: 3, name: 'Sandwich Thon & Œuf', category: 'sandwich', price: 5.000, mainIngredient: 'Thon', img: 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=400', ingredients: ['Thon', 'Œuf dur', 'Salade', 'Olives', 'Tomate'] },
+            { id: 11, name: 'Makloub Chawarma', category: 'makloub', price: 9.500, mainIngredient: 'Chawarma', img: 'https://upload.wikimedia.org/wikipedia/commons/d/d6/Makloub.jpg', ingredients: ['Chawarma', 'Mozzarella', 'Frites', 'Tomate'] },
+            { id: 12, name: 'Makloub Viande Hachée', category: 'makloub', price: 9.500, mainIngredient: 'Viande Hachée', img: 'https://upload.wikimedia.org/wikipedia/commons/d/d6/Makloub.jpg', ingredients: ['Viande Hachée', 'Mozzarella', 'Salade', 'Tomate'] },
+            { id: 16, name: 'Pizza Margherita', category: 'pizza', price: 10.000, mainIngredient: 'Mozzarella', img: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400', ingredients: ['Sauce tomate', 'Mozzarella', 'Origan', 'Olives'] },
+            { id: 17, name: 'Pizza Mexicaine', category: 'pizza', price: 15.000, mainIngredient: 'Viande Hachée', img: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400', ingredients: ['Viande Hachée', 'Piments', 'Mozzarella', 'Sauce tomate', 'Tomate'] },
+            { id: 18, name: 'Pizza Fruit de Mer', category: 'pizza', price: 22.000, mainIngredient: 'Fruits de mer', img: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400', ingredients: ['Fruits de mer', 'Mozzarella', 'Ail', 'Persil'] },
+            { id: 35, name: 'Soufflé Escalope', category: 'souffle', price: 7.000, mainIngredient: 'Escalope', img: 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=400', ingredients: ['Escalope', 'Fromage fondu'] },
+            { id: 40, name: 'Plat Escalope Grillé', category: 'plat', price: 11.000, mainIngredient: 'Escalope', img: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=400', ingredients: ['Escalope', 'Frites', 'Salade', 'Tomate'] },
+            { id: 48, name: 'Ojja Merguez', category: 'ojja', price: 10.000, mainIngredient: 'Merguez', img: 'https://upload.wikimedia.org/wikipedia/commons/c/c5/Ojja_merguez_photo1_%D8%B9%D8%AC%D8%A9_%D9%85%D8%B1%D9%82%D8%A7%D8%B2.jpg', ingredients: ['Merguez', 'Œuf', 'Sauce tomate'] },
+            { id: 49, name: 'Salade Tunisienne', category: 'ojja', price: 6.000, mainIngredient: 'Thon', img: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400', ingredients: ['Concombre', 'Tomate', 'Thon', 'Œuf'] },
+            { id: 60, name: 'Boîte Gazeuse 33cl', category: 'boisson', price: 2.500, mainIngredient: null, img: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=400', ingredients: ['Bouteille fraîche'] }
+        ];
+
+        let globalIngredients = {
+            'Escalope': true, 'Kebab': true, 'Mozzarella': true, 'Frites': true, 'Tomate': true,
+            'Thon': true, 'Chawarma': true, 'Viande Hachée': true, 'Fruits de mer': true, 'Merguez': true
+        };
+
+        let cart = [];
+        let activeOrders = [];
+        let currentRole = ''; 
+        let pendingRole = ''; 
+        let currentQuantity = 1;
+        let tableNumber = "";
+        let previousOrdersCount = 0;
+        let isInitialLoad = true;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        let isQR = urlParams.get('qr');
+
+        window.onload = function() {
+            if(isQR) {
+                pendingRole = 'customer';
+                document.getElementById('pinBox').style.display = 'none';
+                document.getElementById('tablePromptTitle').innerText = "مرحباً بك!";
+                document.getElementById('tableBox').style.display = 'block';
+            }
+        };
+
+        db.ref('ingredients').on('value', (snapshot) => {
+            if(snapshot.exists()) {
+                globalIngredients = snapshot.val();
+                if(currentRole === 'chef') renderChefDashboard();
+                else if((currentRole === 'customer' || currentRole === 'kiosk') && document.getElementById('appContainer').innerHTML !== '') {
+                    renderCustomerHome();
+                }
+            } else {
+                db.ref('ingredients').set(globalIngredients);
+            }
+        });
+
+        // مراقبة الطلبات وتفعيل رنين الجرس المعدني عند وصول طلب جديد
+        db.ref('orders').on('value', (snapshot) => {
+            let newOrdersList = [];
+            if(snapshot.exists()) {
+                snapshot.forEach(child => {
+                    newOrdersList.push({ id: child.key, ...child.val() });
+                });
+            }
+
+            if (isInitialLoad) {
+                previousOrdersCount = newOrdersList.length;
+                isInitialLoad = false;
+            } else if (currentRole === 'chef' && newOrdersList.length > previousOrdersCount) {
+                playKitchenBell();
+            }
+            previousOrdersCount = newOrdersList.length;
+            activeOrders = newOrdersList;
+
+            if(currentRole === 'chef') renderChefDashboard();
+        });
+
+        // دالة رنين الجرس المعدني المباشر
+        function playKitchenBell() {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // دقات جرس معدنية متسارعة ( Ding - Dong )
+                [0, 250, 500].forEach((delay, index) => {
+                    setTimeout(() => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(index === 2 ? 1200 : 900, audioCtx.currentTime);
+                        gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start();
+                        osc.stop(audioCtx.currentTime + 0.6);
+                    }, delay);
+                });
+            } catch(e) { console.log("Audio alert initialized"); }
+        }
+
+        function handlePinKey(event) { if (event.key === 'Enter') checkPin(); }
+        function handleTableKey(event) { if (event.key === 'Enter') confirmTable(); }
+
+        function checkPin() {
+            const pin = document.getElementById('pinInput').value;
+            const loginScreen = document.getElementById('loginScreen');
+            const mainHeader = document.getElementById('mainHeader');
+
+            if(pin === '5355' || pin === '1234') {
+                currentRole = 'chef';
+                loginScreen.style.display = 'none'; mainHeader.style.display = 'flex';
+                document.getElementById('screenTitle').innerText = "شاشة الطباخ (مطبخ Dadou)";
+                document.getElementById('tableBadge').innerText = "CUISINE";
+                renderChefDashboard();
+            } 
+            else if(pin === '0000') {
+                pendingRole = 'customer';
+                document.getElementById('tablePromptTitle').innerText = "شاشة الحريف";
+                document.getElementById('pinBox').style.display = 'none';
+                document.getElementById('tableBox').style.display = 'block';
+                document.getElementById('tableInput').focus();
+            } 
+            else if(pin === '9999') {
+                pendingRole = 'kiosk';
+                document.getElementById('tablePromptTitle').innerText = "شاشة الكشك (الخدمة الذاتية)";
+                document.getElementById('pinBox').style.display = 'none';
+                document.getElementById('tableBox').style.display = 'block';
+                document.getElementById('tableInput').focus();
+            } 
+            else {
+                alert("الرمز غير صحيح!");
+            }
+        }
+
+        function backToPin() {
+            document.getElementById('tableBox').style.display = 'none';
+            document.getElementById('pinBox').style.display = 'block';
+            document.getElementById('pinInput').value = '';
+            document.getElementById('pinInput').focus();
+        }
+
+        function confirmTable() {
+            const tbl = document.getElementById('tableInput').value;
+            if(!tbl || tbl <= 0) { alert("الرجاء إدخال رقم طاولة صحيح!"); return; }
+            
+            tableNumber = tbl;
+            currentRole = pendingRole;
+
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('mainHeader').style.display = 'flex';
+            document.getElementById('cartBar').style.display = 'flex';
+
+            if(currentRole === 'customer') {
+                document.getElementById('screenTitle').innerText = "شاشة الحريف";
+                document.getElementById('tableBadge').innerText = "TABLE #" + tableNumber;
+            } else {
+                document.getElementById('screenTitle').innerText = "شاشة الكشك (Borne)";
+                document.getElementById('tableBadge').innerText = "KIOSK - TABLE #" + tableNumber;
+            }
+            
+            renderCustomerHome();
+        }
+
+        function toggleIngredientStock(ing) {
+            db.ref('ingredients/' + ing).set(!globalIngredients[ing]);
+        }
+
+        function renderCustomerHome() {
+            const container = document.getElementById('appContainer');
+            let catHtml = categoriesData.map(cat => `
+                <div class="food-card" onclick="openCategory('${cat.id}', '${cat.name}')">
+                    <img src="${cat.img}" class="food-img" style="height:150px;">
+                    <div class="food-name" style="font-size:18px;">${cat.name}</div>
+                </div>
+            `).join('');
+
+            container.innerHTML = `<div class="container"><h3 style="margin-bottom:15px; color:var(--dark-header);">ماذا تشتهي اليوم؟</h3><div class="menu-grid">${catHtml}</div></div>`;
+        }
+
+        function openCategory(catId, catName) {
+            const container = document.getElementById('appContainer');
+            const items = menuItems.filter(i => i.category === catId);
+            let itemsHtml = items.map(item => `
+                <div class="food-card" onclick="openCustomerModal(${item.id})">
+                    <img src="${item.img}" class="food-img">
+                    <div class="food-name">${item.name}</div>
+                    <div class="card-footer" style="margin-top:10px;">
+                        <div class="food-price">${item.price.toFixed(3)} DT</div>
+                        <button class="add-btn">التفاصيل ➔</button>
+                    </div>
+                </div>
+            `).join('');
+
+            container.innerHTML = `<div class="container"><button class="back-btn" onclick="renderCustomerHome()">⬅️ عودة للقائمة</button><h3 style="margin-bottom:15px; color:var(--dark-header);">${catName}</h3><div class="menu-grid">${itemsHtml}</div></div>`;
+        }
+
+        function openCustomerModal(itemId) {
+            const item = menuItems.find(i => i.id === itemId);
+            currentQuantity = 1;
+            const overlay = document.getElementById('modalOverlay');
+            const body = document.getElementById('modalBody');
+
+            let isMainIngredientMissing = item.mainIngredient && !globalIngredients[item.mainIngredient];
+
+            let ingListHtml = item.ingredients.map((ing, idx) => {
+                if(globalIngredients[ing]) {
+                    return `<div class="ing-item"><span>${ing}</span><label><input type="checkbox" checked id="ing_${idx}"> إضافة</label></div>`;
+                } else {
+                    return `<div class="ing-item disabled-ing"><span>${ing} (نفد من المطبخ)</span><span style="font-weight:bold; color:#EF4444;">❌</span></div>`;
+                }
+            }).join('');
+
+            let cheeseOptions = '';
+            if(!isMainIngredientMissing) {
+                cheeseOptions = `
+                    <div style="font-size:13px; color:#555; margin-bottom:6px; font-weight:bold;">كمية الجبن (Fromage):</div>
+                    <div style="margin-bottom:12px; background:#FAF6EE; padding:10px; border-radius:10px;">
+                        <label style="display:block; margin-bottom:5px;"><input type="radio" name="cheeseLvl" value="برشا تشيز (Extra)" checked> 🧀 برشا تشيز (Extra)</label>
+                        <label style="display:block; margin-bottom:5px;"><input type="radio" name="cheeseLvl" value="ميديوم (Medium)"> 🍕 ميديوم (Medium)</label>
+                        <label style="display:block; margin-bottom:5px;"><input type="radio" name="cheeseLvl" value="شوية (Un peu)"> 🤏 شوية (Un peu)</label>
+                        <label style="display:block; color:red;"><input type="radio" name="cheeseLvl" value="بدون جبن (حساسية)"> 🚫 بدون جبن (حساسية / Allergy)</label>
+                    </div>
+                `;
+            }
+
+            let actionButtonHtml = isMainIngredientMissing 
+                ? `<div style="background:#FEE2E2; border:2px solid #EF4444; color:#B91C1C; padding:15px; border-radius:12px; text-align:center; font-weight:bold; margin-top:15px;">⚠️ نعتذر! لا يمكننا تحضير هذا الطبق لأن (${item.mainIngredient}) نفد من المطبخ للتو.</div>`
+                : `<div class="qty-picker"><button class="qty-btn" onclick="adjustQty(-1)">-</button><span id="qtyVal" style="font-size:22px; font-weight:900;">1</span><button class="qty-btn" onclick="adjustQty(1)">+</button></div><button style="width:100%; background:var(--gold-primary); color:white; border:none; padding:14px; border-radius:12px; font-weight:900; font-size:16px; cursor:pointer;" onclick="addToCart(${item.id})">أضف إلى السلة 🛒</button>`;
+
+            body.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h3 style="font-weight:900; color:var(--dark-header);">${item.name}</h3>
+                    <button onclick="closeModal()" style="border:none; background:#eee; width:30px; height:30px; border-radius:50%; font-weight:700; cursor:pointer;">✕</button>
+                </div>
+                <div class="food-preview-box"><img src="${item.img}"></div>
+                ${isMainIngredientMissing ? '' : `<div style="font-size:13px; color:#555; margin-bottom:6px; font-weight:bold;">تفاصيل المكونات (أزل ما لا تحتاجه):</div><div style="background:#FAF6EE; padding:10px; border-radius:10px; margin-bottom:12px;">${ingListHtml}</div>${cheeseOptions}`}
+                ${actionButtonHtml}
+            `;
+            overlay.style.display = 'flex';
+        }
+
+        function adjustQty(delta) { currentQuantity = Math.max(1, currentQuantity + delta); document.getElementById('qtyVal').innerText = currentQuantity; }
+
+        function addToCart(itemId) {
+            const item = menuItems.find(i => i.id === itemId);
+            let selectedIngredients = [];
+            item.ingredients.forEach((ing, idx) => {
+                if(globalIngredients[ing]) {
+                    const checkbox = document.getElementById(`ing_${idx}`);
+                    if(checkbox && checkbox.checked) selectedIngredients.push(ing);
+                }
+            });
+
+            let cheeseChoice = "عادي";
+            const cheeseRadios = document.getElementsByName('cheeseLvl');
+            if(cheeseRadios.length > 0) {
+                for(let i=0; i<cheeseRadios.length; i++) {
+                    if(cheeseRadios[i].checked) cheeseChoice = cheeseRadios[i].value;
+                }
+            }
+
+            cart.push({ ...item, quantity: currentQuantity, totalPrice: item.price * currentQuantity, selectedIngredients, cheeseChoice });
+            updateCartBar();
+            closeModal();
+        }
+
+        function updateCartBar() {
+            const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+            const total = cart.reduce((sum, item) => sum + item.totalPrice, 0);
+            document.getElementById('cartCount').innerText = count + " Articles";
+            document.getElementById('cartTotal').innerText = total.toFixed(3) + " DT";
+        }
+
+        function showCartModal() {
+            if(cart.length === 0) return;
+            const overlay = document.getElementById('modalOverlay');
+            const body = document.getElementById('modalBody');
+            
+            let itemsHtml = cart.map((item, index) => {
+                let ingredientsText = Array.isArray(item.selectedIngredients) ? item.selectedIngredients.join(', ') : 'عادي';
+                return `
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid #eee;">
+                    <div>
+                        <b style="font-size:15px;">${item.name}</b> (x${item.quantity})<br>
+                        <small style="color:#8B6B23; font-weight:bold;">المكونات المختارة: ${ingredientsText}</small><br>
+                        <small style="color:#C5A059; font-weight:bold;">الجبن: ${item.cheeseChoice || 'عادي'}</small>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px;">
+                        <span style="font-weight:900; color:var(--price-red);">${item.totalPrice.toFixed(3)} DT</span>
+                        <button onclick="removeFromCart(${index})" style="background:#EF4444; color:white; border:none; padding:4px 10px; border-radius:5px; cursor:pointer; font-size:11px;">حذف 🗑️</button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            const grandTotal = cart.reduce((sum, item) => sum + item.totalPrice, 0);
+
+            body.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <h3 style="font-weight:900;">سلة المشتريات</h3>
+                    <button onclick="closeModal()" style="border:none; background:#eee; width:30px; height:30px; border-radius:50%; font-weight:700; cursor:pointer;">✕</button>
+                </div>
+                ${itemsHtml}
+                <div style="font-size:18px; font-weight:900; margin:15px 0; text-align:center;">المجموع الكلي: <span style="color:var(--price-red);">${grandTotal.toFixed(3)} DT</span></div>
+                <button style="width:100%; background:#10B981; color:white; border:none; padding:14px; border-radius:12px; font-weight:900; font-size:16px; cursor:pointer;" onclick="sendOrderToKitchen()">إرسال الطلب للمطبخ 🚀</button>
+            `;
+            overlay.style.display = 'flex';
+        }
+
+        function removeFromCart(index) { cart.splice(index, 1); updateCartBar(); if(cart.length === 0) closeModal(); else showCartModal(); }
+
+        function sendOrderToKitchen() {
+            db.ref('ingredients').once('value').then((snapshot) => {
+                const currentStock = snapshot.val() || {};
+                let isOrderValid = true;
+                let missingIngredient = "";
+
+                cart.forEach(item => {
+                    if (item.selectedIngredients) {
+                        item.selectedIngredients.forEach(ing => {
+                            if (currentStock[ing] === false) {
+                                isOrderValid = false;
+                                missingIngredient = ing;
+                            }
+                        });
+                    }
+                });
+
+                if (!isOrderValid) {
+                    alert("⚠️ عذراً! المكون (" + missingIngredient + ") نفد للتو من المطبخ. يرجى تعديل طلبك.");
+                    renderCustomerHome(); 
+                    closeModal();
+                    return;
+                }
+
+                const finalTable = currentRole === 'kiosk' ? tableNumber + " (من الكشك)" : tableNumber;
+                const grandTotal = cart.reduce((sum, item) => sum + item.totalPrice, 0);
+                const newOrder = { table: finalTable, items: [...cart], total: grandTotal, time: new Date().toLocaleTimeString() };
+                
+                db.ref('orders').push(newOrder);
+                
+                document.getElementById('modalBody').innerHTML = `
+                    <div style="text-align:center; padding:30px;">
+                        <div style="font-size:55px; color:#10B981;">✅</div>
+                        <h2 style="color:var(--dark-header); font-weight:900; margin:10px 0;">تم إرسال طلبك بنجاح!</h2>
+                        <p style="margin:10px 0; font-size:14px;">جاري تحضير طلبك في المطبخ الآن بكل التفاصيل التي اخترتها.</p>
+                        <button style="margin-top:20px; background:var(--dark-header); color:white; border:none; padding:12px 25px; border-radius:10px; cursor:pointer; font-weight:bold;" onclick="finishOrderAndClose()">إنهاء وإغلاق</button>
+                    </div>
+                `;
+            });
+        }
+
+        function finishOrderAndClose() {
+            closeModal();
+            if(currentRole === 'kiosk') {
+                cart = [];
+                tableNumber = "";
+                updateCartBar();
+                document.getElementById('mainHeader').style.display = 'none';
+                document.getElementById('cartBar').style.display = 'none';
+                document.getElementById('appContainer').innerHTML = '';
+                
+                document.getElementById('loginScreen').style.display = 'flex';
+                document.getElementById('pinBox').style.display = 'none';
+                document.getElementById('tableBox').style.display = 'block';
+                document.getElementById('tableInput').value = '';
+                document.getElementById('tablePromptTitle').innerText = "شاشة الكشك (الخدمة الذاتية)";
+                pendingRole = 'kiosk';
+            } else if (currentRole === 'customer') {
+                cart = [];
+                updateCartBar();
+                renderCustomerHome();
+            }
+        }
+
+        // ==========================================
+        // 👨‍🍳 شاشة الطباخ
+        // ==========================================
+        function renderChefDashboard() {
+            const container = document.getElementById('appContainer');
+            
+            let stockHtml = Object.keys(globalIngredients).map(ing => `
+                <div style="background:white; padding:8px 12px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; border:1px solid #ddd;">
+                    <span style="font-weight:bold; font-size:13px;">${ing}</span>
+                    <button onclick="toggleIngredientStock('${ing}')" style="background:${globalIngredients[ing] ? '#10B981' : '#EF4444'}; color:white; border:none; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:12px;">
+                        ${globalIngredients[ing] ? 'متوفر ✔️' : 'نفد ❌'}
+                    </button>
+                </div>
+            `).join('');
+
+            let totalRevenue = 0;
+            activeOrders.forEach(o => { if(o.total) totalRevenue += o.total; });
+
+            let ordersHtml = '';
+            if(activeOrders.length === 0) {
+                ordersHtml = `<p style="color:#666; font-size:16px; margin-top:10px;">لا توجد طلبات جديدة حالياً... 🧑‍🍳</p>`;
+            } else {
+                ordersHtml = activeOrders.map((order, oIndex) => {
+                    let orderItems = '';
+                    if (order && order.items && Array.isArray(order.items)) {
+                        orderItems = order.items.map(i => {
+                            let selectedIngs = Array.isArray(i.selectedIngredients) ? i.selectedIngredients.join(', ') : 'عادي';
+                            return `
+                            <li style="margin-bottom:12px; border-bottom:1px dashed #ccc; padding-bottom:8px;">
+                                <div style="font-size:17px; font-weight:900; color:var(--dark-header);">${i.quantity || 1}x ${i.name || 'طبق'}</div>
+                                <div style="font-size:13px; color:#1F2937; margin-top:3px;"><strong>المكونات:</strong> ${selectedIngs}</div>
+                                <div style="font-size:13px; color:#C5A059; margin-top:2px;"><strong>الجبن:</strong> ${i.cheeseChoice || 'عادي'}</div>
+                                <div style="font-size:13px; color:var(--price-red); font-weight:bold; margin-top:2px;">السعر: ${(i.totalPrice || 0).toFixed(3)} DT</div>
+                            </li>`;
+                        }).join('');
+                    }
+
+                    return `
+                        <div class="dashboard-card" style="border-left:8px solid #10B981;">
+                            <h3 style="border-bottom:2px solid #eee; padding-bottom:10px; margin-bottom:10px;">الطاولة: ${order.table || 'غير محددة'} <span style="font-size:12px; color:#666; float:right; background:#eee; padding:4px 8px; border-radius:5px;">الوقت: ${order.time || ''}</span></h3>
+                            <ul style="list-style:none; padding:0;">${orderItems}</ul>
+                            <div style="font-weight:900; margin:10px 0; color:var(--price-red);">المجموع: ${(order.total || 0).toFixed(3)} DT</div>
+                            <div style="display:flex; gap:10px;">
+                                <button onclick="printOrderTicket(${oIndex})" style="background:#2C1A0E; color:white; border:none; padding:10px; border-radius:8px; cursor:pointer; font-weight:bold; flex:1;">🖨️ طباعة التذكرة</button>
+                                <button onclick="completeOrder(${oIndex})" style="background:#10B981; color:white; border:none; padding:10px; border-radius:8px; cursor:pointer; font-weight:bold; flex:2;">تم التحضير ✔️ (إنجاز)</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+            
+            container.innerHTML = `
+                <div class="chef-dashboard">
+                    <div style="background:var(--dark-header); color:var(--gold-primary); padding:15px; border-radius:12px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <div style="font-size:13px; color:#FAF6EE;">إحصائيات المداخيل اليومية:</div>
+                            <div style="font-size:22px; font-weight:900; color:var(--gold-primary);">${totalRevenue.toFixed(3)} DT</div>
+                        </div>
+                        <div style="text-align:left;">
+                            <div style="font-size:13px; color:#FAF6EE;">الطلبات النشطة:</div>
+                            <div style="font-size:22px; font-weight:900; color:white;">${activeOrders.length} طلبات</div>
+                        </div>
+                    </div>
+
+                    <div class="admin-section-title" style="margin-top:0;">إدارة مخزون المطبخ (تحكم الطباخ فقط)</div>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-bottom:25px;">${stockHtml}</div>
+                    
+                    <div class="admin-section-title">الطلبات الواردة للمطبخ (En Cours)</div>
+                    ${ordersHtml}
+                </div>
+            `;
+        }
+
+        function printOrderTicket(index) {
+            const order = activeOrders[index];
+            if(!order) return;
+
+            let itemsPrintHtml = order.items.map(i => `
+                - ${i.quantity}x ${i.name}
+                  المكونات: ${Array.isArray(i.selectedIngredients) ? i.selectedIngredients.join(', ') : 'عادي'}
+                  الجبن: ${i.cheeseChoice || 'عادي'}
+                  السعر: ${(i.totalPrice || 0).toFixed(3)} DT
+            `).join('\n');
+
+            let ticketBox = document.getElementById('printableTicket');
+            ticketBox.style.display = 'block';
+            ticketBox.innerHTML = `
+                <div style="text-align:center; font-weight:bold; font-size:18px;">RESTAURANT DADOU</div>
+                <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:5px; margin-bottom:5px;">--------------------------------</div>
+                <div>Table: ${order.table}</div>
+                <div>Time: ${order.time}</div>
+                <div style="border-bottom:1px dashed #000; padding-bottom:5px; margin-bottom:5px;">--------------------------------</div>
+                <pre style="font-family:monospace; white-space:pre-wrap;">${itemsPrintHtml}</pre>
+                <div style="border-bottom:1px dashed #000; padding-bottom:5px; margin-top:5px;">--------------------------------</div>
+                <div style="font-weight:bold; font-size:16px;">TOTAL: ${(order.total || 0).toFixed(3)} DT</div>
+                <div style="text-align:center; margin-top:10px;">*** BON APPÉTIT ***</div>
+            `;
+
+            window.print();
+            ticketBox.style.display = 'none';
+        }
+
+        function completeOrder(index) {
+            const orderId = activeOrders[index].id;
+            if (orderId) {
+                db.ref('orders/' + orderId).remove();
+            }
+        }
+
+        function closeModal() { document.getElementById('modalOverlay').style.display = 'none'; }
+    </script>
+</body>
+</html>
